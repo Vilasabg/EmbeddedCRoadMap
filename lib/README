@@ -1,46 +1,67 @@
+#include <stdint.h>
+#include <stdbool.h>
 
-This directory is intended for project specific (private) libraries.
-PlatformIO will compile them to static libraries and link into the executable file.
+#define SIZE 8   
 
-The source code of each library should be placed in a separate directory
-("lib/your_library_name/[Code]").
+volatile uint8_t rx_buf[SIZE];
+volatile uint8_t rx_head = 0;
+volatile uint8_t rx_tail = 0;
 
-For example, see the structure of the following example libraries `Foo` and `Bar`:
+volatile uint8_t tx_buf[SIZE];
+volatile uint8_t tx_head = 0;
+volatile uint8_t tx_tail = 0;
 
-|--lib
-|  |
-|  |--Bar
-|  |  |--docs
-|  |  |--examples
-|  |  |--src
-|  |     |- Bar.c
-|  |     |- Bar.h
-|  |  |- library.json (optional. for custom build options, etc) https://docs.platformio.org/page/librarymanager/config.html
-|  |
-|  |--Foo
-|  |  |- Foo.c
-|  |  |- Foo.h
-|  |
-|  |- README --> THIS FILE
-|
-|- platformio.ini
-|--src
-   |- main.c
-
-Example contents of `src/main.c` using Foo and Bar:
-```
-#include <Foo.h>
-#include <Bar.h>
-
-int main (void)
+/* RX ISR (write) */
+void UART_RX_ISR(void)
 {
-  ...
+    uint8_t data = UART_RX_REG;  
+
+    uint8_t next = (rx_head + 1) % SIZE;
+
+    if(next != rx_tail)   
+    {
+        rx_buf[rx_head] = data;
+        rx_head = next;
+    }
+    
 }
 
-```
+/* Read from RX buffer */
+bool uart_read(uint8_t *data)
+{
+    if(rx_head == rx_tail)
+        return false;  
 
-The PlatformIO Library Dependency Finder will find automatically dependent
-libraries by scanning project source files.
+    *data = rx_buf[rx_tail];
+    rx_tail = (rx_tail + 1) % SIZE;
 
-More information about PlatformIO Library Dependency Finder
-- https://docs.platformio.org/page/librarymanager/ldf.html
+    return true;
+}
+
+/* Write to TX buffer */
+bool uart_write(uint8_t data)
+{
+    uint8_t next = (tx_head + 1) % SIZE;
+
+    if(next == tx_tail)
+        return false;  
+
+    tx_buf[tx_head] = data;
+    tx_head = next;
+
+    ENABLE_TX_INTERRUPT();  
+    return true;
+}
+
+/* TX ISR(read) */
+void UART_TX_ISR(void)
+{
+    if(tx_head == tx_tail)
+    {
+        DISABLE_TX_INTERRUPT(); 
+        return;
+    }
+
+    UART_TX_REG = tx_buf[tx_tail];
+    tx_tail = (tx_tail + 1) % SIZE;
+}
