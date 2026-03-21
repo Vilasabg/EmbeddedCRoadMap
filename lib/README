@@ -197,3 +197,14 @@ void setup() {
 void loop() {
   lcd_task();   
 }
+
+
+
+'memory budget'
+1.UART
+FLASH-0.5KB
+RAM-20BYTES+STACK
+
+2.LCD
+FLASH-3-4.5KB
+RAM-10BYTES+STACK
